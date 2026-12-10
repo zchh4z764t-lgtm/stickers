@@ -1,41 +1,22 @@
 /* ==================== Utility ==================== */
 
-const fetchJSON = async (url, options = {}) => {
-  const defaults = {
-    headers: { 'Content-Type': 'application/json' },
-  };
-  if (options.body && typeof options.body === 'object') {
-    options.body = JSON.stringify(options.body);
-  }
-  const res = await fetch(url, { ...defaults, ...options });
+const fetchJSON = async (url, opts = {}) => {
+  const defaults = { headers: { 'Content-Type': 'application/json' } };
+  if (opts.body && typeof opts.body === 'object') opts.body = JSON.stringify(opts.body);
+  const res = await fetch(url, { ...defaults, ...opts });
   if (!res.ok) throw new Error(`请求失败: ${res.status}`);
   return res.json();
 };
 
 const showMessage = (text, type = 'info') => {
-  let container = document.querySelector('.toast-container');
-  if (!container) {
-    container = document.createElement('div');
-    container.className = 'toast-container';
-    document.body.appendChild(container);
-  }
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
-  toast.textContent = text;
-  container.appendChild(toast);
-  setTimeout(() => { toast.remove(); }, 3000);
+  let c = document.querySelector('.toast-container');
+  if (!c) { c = document.createElement('div'); c.className = 'toast-container'; document.body.appendChild(c); }
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = text;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
 };
-
-const formatDate = (dateStr) => {
-  const d = new Date(dateStr);
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  const h = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${m}月${day}日 ${h}:${min}`;
-};
-
-/* ==================== KaTeX ==================== */
 
 const renderMath = () => {
   if (typeof renderMathInElement !== 'function') return;
@@ -43,594 +24,557 @@ const renderMath = () => {
     delimiters: [
       { left: '$$', right: '$$', display: true },
       { left: '$', right: '$', display: false },
-      { left: '\\[', right: '\\]', display: true },
-      { left: '\\(', right: '\\)', display: false },
     ],
     throwOnError: false,
   });
 };
 
+/* ==================== Tabs ==================== */
+
+function switchTab(panelId, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById(panelId);
+  if (panel) panel.classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
 /* ==================== Practice Mode ==================== */
 
-let practiceState = {
-  questions: [],
-  current: 0,
-  answers: [],
-  startTime: null,
-};
+let practiceState = { questions: [], current: 0, answers: [], startTime: null };
 
-const loadQuestions = async () => {
-  const subjectEl = document.getElementById('filter-subject');
-  const topicEl = document.getElementById('filter-topic');
-  const typeEl = document.getElementById('filter-type');
-  const countEl = document.getElementById('filter-count');
-  if (!subjectEl) return;
+function updateTopicFilter() {
+  const subjectId = document.getElementById('filter-subject').value;
+  const topicSelect = document.getElementById('filter-topic');
+  const options = topicSelect.querySelectorAll('option[data-subject]');
+  options.forEach(opt => {
+    opt.style.display = (!subjectId || opt.dataset.subject === subjectId) ? '' : 'none';
+  });
+  if (topicSelect.selectedOptions[0] && topicSelect.selectedOptions[0].style.display === 'none') {
+    topicSelect.value = '';
+  }
+}
 
+async function startPractice() {
   const params = new URLSearchParams();
-  if (topicEl && topicEl.value) params.set('topic_id', topicEl.value);
-  if (typeEl && typeEl.value) params.set('type', typeEl.value);
-  if (countEl && countEl.value) params.set('count', countEl.value);
-  if (subjectEl.value) params.set('subject_code', subjectEl.value);
+  const subjectId = document.getElementById('filter-subject').value;
+  const topicId = document.getElementById('filter-topic').value;
+  const qtype = document.getElementById('filter-type').value;
+  const count = document.getElementById('filter-count').value || '10';
+
+  if (subjectId) params.set('subject_id', subjectId);
+  if (topicId) params.set('topic_id', topicId);
+  if (qtype) params.set('type', qtype);
+  params.set('count', count);
 
   try {
     const data = await fetchJSON(`/api/questions?${params}`);
-    if (!data.questions || data.questions.length === 0) {
-      showMessage('没有找到符合条件的题目', 'error');
-      return;
-    }
-    practiceState.questions = data.questions;
-    practiceState.current = 0;
-    practiceState.answers = [];
-    practiceState.startTime = Date.now();
-    document.getElementById('practice-area').style.display = 'block';
-    document.getElementById('practice-result-area').style.display = 'none';
+    if (!data.length) { showMessage('没有找到题目，请调整筛选条件', 'error'); return; }
+    practiceState = { questions: data, current: 0, answers: new Array(data.length).fill(null), startTime: Date.now() };
+    document.getElementById('practice-setup').hidden = true;
+    document.getElementById('practice-area').hidden = false;
+    document.getElementById('practice-result').hidden = true;
     displayQuestion(0);
   } catch (e) {
-    showMessage('加载题目失败: ' + e.message, 'error');
+    showMessage(e.message, 'error');
   }
-};
+}
 
-const displayQuestion = (index) => {
-  const q = practiceState.questions[index];
-  if (!q) return;
-
-  const area = document.getElementById('practice-area');
+function displayQuestion(idx) {
+  const q = practiceState.questions[idx];
   const total = practiceState.questions.length;
 
-  const typeMap = { choice: '选择题', fill: '填空题', calculation: '计算题' };
+  document.getElementById('practice-progress-text').textContent = `第 ${idx + 1} / ${total} 题`;
+  document.getElementById('practice-progress-fill').style.width = `${((idx + 1) / total) * 100}%`;
 
-  let optionsHTML = '';
-  if (q.type === 'choice' && q.options) {
+  const typeMap = { choice: '选择题', fill: '填空题', calculation: '计算题' };
+  document.getElementById('question-type-badge').textContent = typeMap[q.type] || q.type;
+  document.getElementById('question-content').innerHTML = q.content;
+
+  // Reset UI
+  document.getElementById('choice-options').hidden = true;
+  document.getElementById('fill-input-wrap').hidden = true;
+  document.getElementById('calc-input-wrap').hidden = true;
+  document.getElementById('answer-feedback').hidden = true;
+  document.getElementById('solution-section').hidden = true;
+  document.getElementById('btn-submit').hidden = false;
+  document.getElementById('btn-submit').disabled = false;
+  document.getElementById('btn-show-solution').hidden = true;
+  document.getElementById('btn-next').hidden = true;
+
+  if (q.type === 'choice') {
     const opts = typeof q.options === 'string' ? JSON.parse(q.options) : q.options;
+    const container = document.getElementById('choice-options');
+    container.innerHTML = '';
+    container.hidden = false;
     for (const [key, val] of Object.entries(opts)) {
-      optionsHTML += `
-        <div class="option-card" data-value="${key}" onclick="selectOption(this, '${key}')">
-          <span class="option-label">${key}</span>
-          <span class="option-text">${val}</span>
-        </div>`;
+      const div = document.createElement('div');
+      div.className = 'option-card';
+      div.dataset.value = key;
+      div.onclick = () => {
+        container.querySelectorAll('.option-card').forEach(c => c.classList.remove('selected'));
+        div.classList.add('selected');
+      };
+      div.innerHTML = `<span class="option-label">${key}</span><span>${val}</span>`;
+      container.appendChild(div);
     }
   } else if (q.type === 'fill') {
-    optionsHTML = `<input type="text" id="fill-answer" placeholder="请输入答案" style="width:100%;margin-top:8px;">`;
+    document.getElementById('fill-input-wrap').hidden = false;
+    document.getElementById('fill-input').value = '';
   } else {
-    optionsHTML = `
-      <textarea id="calc-answer" placeholder="请写出解题过程（可选）" style="margin-top:8px;"></textarea>
-      <div style="margin-top:8px;">
-        <button class="btn btn-secondary btn-sm" onclick="toggleSolution()">查看解析</button>
-      </div>
-      <div id="solution-area" class="solution-box" style="display:none;">
-        <div class="solution-title">参考解答</div>
-        <div>${q.solution || '暂无解析'}</div>
-      </div>`;
+    document.getElementById('calc-input-wrap').hidden = false;
+    document.getElementById('calc-input').value = '';
   }
-
-  area.innerHTML = `
-    <div class="practice-progress">
-      <span class="current-num">第 ${index + 1} 题</span>
-      <span class="text-muted text-sm">/ 共 ${total} 题</span>
-      <div class="progress-bar" style="flex:1;margin-left:12px;">
-        <div class="fill" style="width:${((index + 1) / total) * 100}%"></div>
-      </div>
-    </div>
-    <div class="question-card">
-      <div class="q-header">
-        <span class="q-number">题目 ${index + 1}</span>
-        <span class="q-type">${typeMap[q.type] || q.type}</span>
-      </div>
-      <div class="q-content">${q.content}</div>
-      <div id="options-area">${optionsHTML}</div>
-      <div id="result-area"></div>
-      <div style="margin-top:16px;display:flex;gap:8px;">
-        ${q.type !== 'calculation' ? '<button class="btn btn-primary" id="btn-submit" onclick="submitAnswer()">提交答案</button>' : ''}
-        <button class="btn btn-secondary" id="btn-next" onclick="nextQuestion()" style="display:none;">下一题</button>
-      </div>
-    </div>`;
 
   renderMath();
-};
+}
 
-let selectedOption = null;
-
-const selectOption = (el, value) => {
-  if (document.getElementById('btn-submit')?.disabled) return;
-  document.querySelectorAll('#options-area .option-card').forEach(c => c.classList.remove('selected'));
-  el.classList.add('selected');
-  selectedOption = value;
-};
-
-const toggleSolution = () => {
-  const area = document.getElementById('solution-area');
-  if (area) {
-    area.style.display = area.style.display === 'none' ? 'block' : 'none';
-    renderMath();
-  }
-};
-
-const submitAnswer = async () => {
+async function submitAnswer() {
   const q = practiceState.questions[practiceState.current];
   let userAnswer = '';
 
   if (q.type === 'choice') {
-    if (!selectedOption) { showMessage('请选择一个选项', 'error'); return; }
-    userAnswer = selectedOption;
+    const sel = document.querySelector('#choice-options .option-card.selected');
+    if (!sel) { showMessage('请先选择一个选项', 'error'); return; }
+    userAnswer = sel.dataset.value;
   } else if (q.type === 'fill') {
-    userAnswer = document.getElementById('fill-answer')?.value?.trim() || '';
-    if (!userAnswer) { showMessage('请输入答案', 'error'); return; }
+    userAnswer = document.getElementById('fill-input').value.trim();
+    if (!userAnswer) { showMessage('请填写答案', 'error'); return; }
+  } else {
+    userAnswer = document.getElementById('calc-input').value.trim();
   }
 
   const timeSpent = Math.round((Date.now() - practiceState.startTime) / 1000);
+  document.getElementById('btn-submit').disabled = true;
 
   try {
     const result = await fetchJSON('/api/submit-answer', {
       method: 'POST',
-      body: { question_id: q.id, answer: userAnswer, time_spent: timeSpent },
+      body: { question_id: q.id, user_answer: userAnswer, time_spent: timeSpent },
     });
 
-    practiceState.answers.push(result);
-    practiceState.startTime = Date.now();
+    practiceState.answers[practiceState.current] = { userAnswer, correct: result.correct };
 
-    const resultArea = document.getElementById('result-area');
-    if (result.is_correct) {
-      resultArea.innerHTML = `<div class="result-correct">&#10004; 回答正确！</div>`;
-    } else {
-      resultArea.innerHTML = `
-        <div class="result-wrong">&#10008; 回答错误，正确答案是: ${result.correct_answer}</div>`;
-    }
-
-    if (result.solution) {
-      resultArea.innerHTML += `
-        <div class="solution-box">
-          <div class="solution-title">解析</div>
-          <div>${result.solution}</div>
-        </div>`;
-    }
+    const fb = document.getElementById('answer-feedback');
+    fb.hidden = false;
+    fb.className = 'answer-feedback ' + (result.correct ? 'correct' : 'wrong');
+    fb.textContent = result.correct ? '回答正确！' : '回答错误';
 
     if (q.type === 'choice') {
-      document.querySelectorAll('#options-area .option-card').forEach(c => {
-        const v = c.dataset.value;
-        if (v === result.correct_answer) c.classList.add('correct');
-        else if (v === userAnswer && !result.is_correct) c.classList.add('wrong');
+      document.querySelectorAll('#choice-options .option-card').forEach(card => {
+        if (card.dataset.value === result.answer) card.classList.add('correct');
+        if (!result.correct && card.classList.contains('selected')) card.classList.add('wrong');
       });
     }
 
-    const submitBtn = document.getElementById('btn-submit');
-    if (submitBtn) submitBtn.disabled = true;
-    document.getElementById('btn-next').style.display = 'inline-flex';
-    selectedOption = null;
+    document.getElementById('correct-answer').innerHTML = result.answer;
+    document.getElementById('solution-content').innerHTML = result.solution || '暂无解析';
+
+    document.getElementById('btn-submit').hidden = true;
+    document.getElementById('btn-show-solution').hidden = false;
+    document.getElementById('btn-next').hidden = false;
+
+    practiceState.startTime = Date.now();
     renderMath();
-
   } catch (e) {
-    showMessage('提交失败: ' + e.message, 'error');
+    showMessage(e.message, 'error');
+    document.getElementById('btn-submit').disabled = false;
   }
-};
+}
 
-const nextQuestion = () => {
-  practiceState.current++;
-  if (practiceState.current >= practiceState.questions.length) {
-    showPracticeResults();
-  } else {
+function showSolution() {
+  document.getElementById('solution-section').hidden = false;
+  document.getElementById('btn-show-solution').hidden = true;
+  renderMath();
+}
+
+function nextQuestion() {
+  if (practiceState.current < practiceState.questions.length - 1) {
+    practiceState.current++;
     displayQuestion(practiceState.current);
+  } else {
+    showPracticeResult();
   }
-};
+}
 
-const showPracticeResults = () => {
-  document.getElementById('practice-area').style.display = 'none';
-  const resultArea = document.getElementById('practice-result-area');
-  resultArea.style.display = 'block';
+function showPracticeResult() {
+  document.getElementById('practice-area').hidden = true;
+  document.getElementById('practice-result').hidden = false;
 
   const total = practiceState.answers.length;
-  const correct = practiceState.answers.filter(a => a.is_correct).length;
-  const rate = total > 0 ? Math.round((correct / total) * 100) : 0;
+  const correct = practiceState.answers.filter(a => a && a.correct).length;
+  document.getElementById('result-correct').textContent = correct;
+  document.getElementById('result-total').textContent = total;
+  document.getElementById('result-rate').textContent = `正确率 ${total > 0 ? Math.round(correct / total * 100) : 0}%`;
+}
 
-  resultArea.innerHTML = `
-    <div class="card text-center" style="padding:40px;">
-      <h2 style="margin-bottom:20px;">练习完成！</h2>
-      <div class="progress-circle" style="--p:${rate};margin:0 auto 20px;">
-        <span>${rate}%</span>
-      </div>
-      <p style="font-size:1.1em;margin-bottom:8px;">
-        共 ${total} 题，答对 <strong style="color:var(--success)">${correct}</strong> 题
-      </p>
-      <p class="text-muted text-sm">正确率 ${rate}%</p>
-      <div style="margin-top:24px;">
-        <button class="btn btn-primary" onclick="location.reload()">继续练习</button>
-        <button class="btn btn-secondary" onclick="location.href='/wrong-book'" style="margin-left:8px;">查看错题</button>
-      </div>
-    </div>`;
-};
-
-/* ==================== Topic filter update ==================== */
-
-const updateTopicFilter = async () => {
-  const subjectEl = document.getElementById('filter-subject');
-  const topicEl = document.getElementById('filter-topic');
-  if (!subjectEl || !topicEl) return;
-
-  const code = subjectEl.value;
-  if (!code) {
-    topicEl.innerHTML = '<option value="">全部知识点</option>';
-    return;
-  }
-
-  try {
-    const data = await fetchJSON(`/api/topics?subject_code=${code}`);
-    let html = '<option value="">全部知识点</option>';
-    for (const t of data.topics) {
-      html += `<option value="${t.id}">${t.name}</option>`;
-    }
-    topicEl.innerHTML = html;
-  } catch (e) {
-    console.error(e);
-  }
-};
+function resetPractice() {
+  document.getElementById('practice-setup').hidden = false;
+  document.getElementById('practice-area').hidden = true;
+  document.getElementById('practice-result').hidden = true;
+  practiceState = { questions: [], current: 0, answers: [], startTime: null };
+}
 
 /* ==================== Wrong Book ==================== */
 
-const markMastered = async (id) => {
+async function markMastered(wid) {
   try {
-    await fetchJSON(`/api/master/${id}`, { method: 'POST' });
-    const el = document.querySelector(`.wrong-item[data-id="${id}"]`);
-    if (el) {
-      el.classList.add('mastered');
-      setTimeout(() => el.remove(), 500);
-    }
+    await fetchJSON(`/api/master/${wid}`, { method: 'POST' });
+    const el = document.getElementById(`wrong-${wid}`);
+    if (el) el.style.display = 'none';
     showMessage('已标记为掌握', 'success');
   } catch (e) {
-    showMessage('操作失败', 'error');
+    showMessage(e.message, 'error');
   }
-};
+}
 
-const retryQuestion = async (questionId) => {
-  location.href = `/practice?question_id=${questionId}`;
-};
+function filterWrong(code, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.wrong-group').forEach(g => {
+    g.style.display = (code === 'all' || g.dataset.subject === code) ? '' : 'none';
+  });
+}
 
 /* ==================== Exam Mode ==================== */
 
-let examState = {
-  questions: [],
-  current: 0,
-  answers: {},
-  sessionId: null,
-  timerInterval: null,
-  timeLeft: 0,
-};
+let examState = { subjectId: null, subjectName: '', questions: [], current: 0, answers: {}, timer: null, timeLeft: 7200 };
 
-const startExam = async (subjectId) => {
-  if (!subjectId) { showMessage('请选择科目', 'error'); return; }
+function selectExamSubject(id, name) {
+  examState.subjectId = id;
+  examState.subjectName = name;
+  document.getElementById('exam-select').hidden = true;
+  document.getElementById('exam-confirm').hidden = false;
+  document.getElementById('exam-confirm-title').textContent = name + ' 模拟考试';
+}
 
+function backToSelect() {
+  document.getElementById('exam-select').hidden = false;
+  document.getElementById('exam-confirm').hidden = true;
+  document.getElementById('exam-area').hidden = true;
+  document.getElementById('exam-result').hidden = true;
+  if (examState.timer) clearInterval(examState.timer);
+}
+
+async function startExam() {
   try {
     const data = await fetchJSON('/api/exam/generate', {
       method: 'POST',
-      body: { subject_id: subjectId },
+      body: { subject_id: examState.subjectId },
     });
-
     examState.questions = data.questions;
-    examState.sessionId = data.session_id;
     examState.current = 0;
     examState.answers = {};
-    examState.timeLeft = data.duration || 7200;
+    examState.timeLeft = 7200;
 
-    document.getElementById('exam-setup').style.display = 'none';
-    document.getElementById('exam-content').style.display = 'block';
+    document.getElementById('exam-confirm').hidden = true;
+    document.getElementById('exam-area').hidden = false;
 
-    updateExamNav();
+    // Build nav
+    const nav = document.getElementById('exam-nav');
+    nav.innerHTML = '';
+    data.questions.forEach((q, i) => {
+      const btn = document.createElement('div');
+      btn.className = 'exam-nav .nav-item' ? 'nav-item' : 'nav-item';
+      btn.className = 'nav-item' + (i === 0 ? ' current' : '');
+      btn.textContent = i + 1;
+      btn.onclick = () => goToExamQuestion(i);
+      nav.appendChild(btn);
+    });
+
     displayExamQuestion(0);
-    startTimer();
-
+    examState.timer = setInterval(tickExam, 1000);
   } catch (e) {
-    showMessage('生成试卷失败: ' + e.message, 'error');
+    showMessage(e.message, 'error');
   }
-};
+}
 
-const displayExamQuestion = (index) => {
-  examState.current = index;
-  const q = examState.questions[index];
+function tickExam() {
+  examState.timeLeft--;
+  if (examState.timeLeft <= 0) {
+    clearInterval(examState.timer);
+    submitExam();
+    return;
+  }
+  const m = Math.floor(examState.timeLeft / 60);
+  const s = examState.timeLeft % 60;
+  const timerEl = document.getElementById('exam-timer');
+  timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  if (examState.timeLeft < 300) timerEl.style.color = 'var(--danger)';
+  else if (examState.timeLeft < 600) timerEl.style.color = 'var(--warning)';
+}
+
+function saveCurrentExamAnswer() {
+  const q = examState.questions[examState.current];
   if (!q) return;
+  let ans = '';
+  if (q.type === 'choice') {
+    const sel = document.querySelector('#exam-choice-options .option-card.selected');
+    if (sel) ans = sel.dataset.value;
+  } else if (q.type === 'fill') {
+    ans = document.getElementById('exam-fill-input').value.trim();
+  } else {
+    ans = document.getElementById('exam-calc-input').value.trim();
+  }
+  if (ans) examState.answers[q.id] = ans;
+}
 
-  const typeMap = { choice: '选择题', fill: '填空题', calculation: '计算题' };
-  const saved = examState.answers[q.id] || '';
+function displayExamQuestion(idx) {
+  saveCurrentExamAnswer();
 
-  let inputHTML = '';
-  if (q.type === 'choice' && q.options) {
+  const q = examState.questions[idx];
+  examState.current = idx;
+
+  document.getElementById('exam-question-num').textContent = `第 ${idx + 1} 题`;
+  document.getElementById('exam-question-points').textContent = `(${q.points}分)`;
+  document.getElementById('exam-question-content').innerHTML = q.content;
+
+  document.getElementById('exam-choice-options').hidden = true;
+  document.getElementById('exam-fill-wrap').hidden = true;
+  document.getElementById('exam-calc-wrap').hidden = true;
+
+  if (q.type === 'choice') {
     const opts = typeof q.options === 'string' ? JSON.parse(q.options) : q.options;
+    const container = document.getElementById('exam-choice-options');
+    container.innerHTML = '';
+    container.hidden = false;
     for (const [key, val] of Object.entries(opts)) {
-      const sel = saved === key ? 'selected' : '';
-      inputHTML += `
-        <div class="option-card ${sel}" data-value="${key}" onclick="examSelectOption(this, '${key}', ${q.id})">
-          <span class="option-label">${key}</span>
-          <span class="option-text">${val}</span>
-        </div>`;
+      const div = document.createElement('div');
+      div.className = 'option-card';
+      div.dataset.value = key;
+      if (examState.answers[q.id] === key) div.classList.add('selected');
+      div.onclick = () => {
+        container.querySelectorAll('.option-card').forEach(c => c.classList.remove('selected'));
+        div.classList.add('selected');
+      };
+      div.innerHTML = `<span class="option-label">${key}</span><span>${val}</span>`;
+      container.appendChild(div);
     }
   } else if (q.type === 'fill') {
-    inputHTML = `<input type="text" id="exam-fill" value="${saved}" placeholder="请输入答案"
-      style="width:100%;margin-top:8px;" oninput="examSaveFill(${q.id})">`;
+    document.getElementById('exam-fill-wrap').hidden = false;
+    document.getElementById('exam-fill-input').value = examState.answers[q.id] || '';
   } else {
-    inputHTML = `<textarea id="exam-calc" placeholder="写出解题过程（提交后显示参考答案）"
-      style="margin-top:8px;">${saved}</textarea>`;
-    inputHTML += `<input type="hidden" oninput="examSaveCalc(${q.id})">`;
+    document.getElementById('exam-calc-wrap').hidden = false;
+    document.getElementById('exam-calc-input').value = examState.answers[q.id] || '';
   }
 
-  const area = document.getElementById('exam-question-area');
-  area.innerHTML = `
-    <div class="question-card">
-      <div class="q-header">
-        <span class="q-number">第 ${index + 1} 题（${q.points || 5}分）</span>
-        <span class="q-type">${typeMap[q.type] || q.type}</span>
-      </div>
-      <div class="q-content">${q.content}</div>
-      <div>${inputHTML}</div>
-    </div>
-    <div style="display:flex;gap:8px;margin-top:12px;">
-      ${index > 0 ? '<button class="btn btn-secondary" onclick="displayExamQuestion(' + (index - 1) + ')">上一题</button>' : ''}
-      ${index < examState.questions.length - 1 ? '<button class="btn btn-primary" onclick="displayExamQuestion(' + (index + 1) + ')">下一题</button>' : ''}
-    </div>`;
-
-  updateExamNav();
-  renderMath();
-};
-
-const examSelectOption = (el, value, qId) => {
-  document.querySelectorAll('#exam-question-area .option-card').forEach(c => c.classList.remove('selected'));
-  el.classList.add('selected');
-  examState.answers[qId] = value;
-  updateExamNav();
-};
-
-const examSaveFill = (qId) => {
-  const v = document.getElementById('exam-fill')?.value?.trim();
-  if (v) examState.answers[qId] = v;
-  updateExamNav();
-};
-
-const updateExamNav = () => {
-  const nav = document.getElementById('exam-nav-items');
-  if (!nav) return;
-  let html = '';
-  examState.questions.forEach((q, i) => {
-    const cls = [];
-    if (i === examState.current) cls.push('current');
-    if (examState.answers[q.id]) cls.push('answered');
-    html += `<div class="nav-item ${cls.join(' ')}" onclick="displayExamQuestion(${i})">${i + 1}</div>`;
+  // Update nav
+  document.querySelectorAll('#exam-nav .nav-item').forEach((item, i) => {
+    item.classList.toggle('current', i === idx);
+    if (examState.answers[examState.questions[i]?.id]) item.classList.add('answered');
   });
-  nav.innerHTML = html;
-};
 
-const startTimer = () => {
-  const el = document.getElementById('timer-display');
-  if (examState.timerInterval) clearInterval(examState.timerInterval);
+  document.getElementById('btn-prev-q').disabled = idx === 0;
+  document.getElementById('btn-next-q').textContent = idx === examState.questions.length - 1 ? '检查完毕' : '下一题';
 
-  const update = () => {
-    const mins = Math.floor(examState.timeLeft / 60);
-    const secs = examState.timeLeft % 60;
-    el.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  renderMath();
+}
 
-    if (examState.timeLeft <= 300) el.parentElement.className = 'timer danger';
-    else if (examState.timeLeft <= 600) el.parentElement.className = 'timer warning';
-
-    if (examState.timeLeft <= 0) {
-      clearInterval(examState.timerInterval);
-      showMessage('考试时间到！自动交卷', 'info');
-      submitExam();
-    }
-    examState.timeLeft--;
-  };
-
-  update();
-  examState.timerInterval = setInterval(update, 1000);
-};
-
-const submitExam = async () => {
-  const answered = Object.keys(examState.answers).length;
-  const total = examState.questions.length;
-
-  if (answered < total) {
-    const yes = confirm(`你还有 ${total - answered} 道题未作答，确定交卷吗？`);
-    if (!yes) return;
+function goToExamQuestion(idx) { displayExamQuestion(idx); }
+function prevExamQuestion() { if (examState.current > 0) displayExamQuestion(examState.current - 1); }
+function nextExamQuestion() {
+  if (examState.current < examState.questions.length - 1) {
+    displayExamQuestion(examState.current + 1);
   }
+}
 
-  if (examState.timerInterval) clearInterval(examState.timerInterval);
+function confirmSubmitExam() {
+  saveCurrentExamAnswer();
+  const unanswered = examState.questions.filter(q => !examState.answers[q.id]).length;
+  const msg = unanswered > 0 ? `还有 ${unanswered} 题未作答，确定要交卷吗？` : '确定交卷吗？';
+  if (confirm(msg)) submitExam();
+}
+
+async function submitExam() {
+  saveCurrentExamAnswer();
+  if (examState.timer) clearInterval(examState.timer);
+
+  const answers = examState.questions.map(q => ({
+    question_id: q.id,
+    answer: examState.answers[q.id] || '',
+    points: q.points,
+  }));
 
   try {
     const result = await fetchJSON('/api/exam/submit', {
       method: 'POST',
       body: {
-        session_id: examState.sessionId,
-        answers: examState.answers,
+        subject_id: examState.subjectId,
+        answers,
         duration: 7200 - examState.timeLeft,
       },
     });
-    showExamResults(result);
+
+    document.getElementById('exam-area').hidden = true;
+    document.getElementById('exam-result').hidden = false;
+
+    document.getElementById('exam-earned').textContent = result.earned_score;
+    document.getElementById('exam-total').textContent = result.total_score;
+    document.getElementById('exam-result-msg').textContent =
+      `正确率 ${result.rate}%` + (result.rate >= 60 ? ' 及格！' : ' 继续加油！');
+
+    const detailList = document.getElementById('exam-detail-list');
+    detailList.innerHTML = '';
+    result.results.forEach((r, i) => {
+      const div = document.createElement('div');
+      div.className = 'wrong-item-card';
+      div.style.borderLeftColor = r.correct ? 'var(--success)' : 'var(--danger)';
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span style="font-weight:600">第${i + 1}题 (${r.points}分)</span>
+          <span style="color:${r.correct ? 'var(--success)' : 'var(--danger)'};font-weight:600">${r.correct ? '✓ 正确' : '✗ 错误'} ${r.earned}/${r.points}分</span>
+        </div>
+        <div class="wrong-answers">
+          <div><span class="answer-label">你的答案：</span><span class="${r.correct ? 'answer-correct' : 'answer-wrong'}">${r.user_answer || '未作答'}</span></div>
+          <div><span class="answer-label">正确答案：</span><span class="answer-correct">${r.answer}</span></div>
+        </div>
+        ${r.solution ? `<details class="wrong-solution"><summary>查看解析</summary><div class="solution-text">${r.solution}</div></details>` : ''}
+      `;
+      detailList.appendChild(div);
+    });
+
+    renderMath();
   } catch (e) {
-    showMessage('交卷失败: ' + e.message, 'error');
+    showMessage(e.message, 'error');
   }
-};
-
-const showExamResults = (data) => {
-  document.getElementById('exam-content').style.display = 'none';
-  const area = document.getElementById('exam-result-area');
-  area.style.display = 'block';
-
-  let breakdownHTML = '';
-  if (data.breakdown) {
-    for (const item of data.breakdown) {
-      const rate = item.total > 0 ? Math.round((item.correct / item.total) * 100) : 0;
-      breakdownHTML += `
-        <div class="breakdown-item">
-          <span>${item.topic_name}</span>
-          <span>${item.correct}/${item.total} (${rate}%)</span>
-        </div>`;
-    }
-  }
-
-  const scoreRate = data.total_score > 0 ? Math.round((data.earned_score / data.total_score) * 100) : 0;
-
-  area.innerHTML = `
-    <div class="card exam-result">
-      <h2>考试结果</h2>
-      <div class="score">${data.earned_score}</div>
-      <div class="score-label">总分 ${data.total_score}</div>
-      <div class="progress-circle" style="--p:${scoreRate};margin:0 auto 20px;">
-        <span>${scoreRate}%</span>
-      </div>
-      ${breakdownHTML ? `<div class="breakdown"><h3 style="margin-bottom:10px;">各知识点得分</h3>${breakdownHTML}</div>` : ''}
-      <div style="margin-top:24px;">
-        <button class="btn btn-primary" onclick="location.href='/exam'">再考一次</button>
-        <button class="btn btn-secondary" onclick="location.href='/wrong-book'" style="margin-left:8px;">查看错题</button>
-        <button class="btn btn-secondary" onclick="location.href='/analytics'" style="margin-left:8px;">查看分析</button>
-      </div>
-    </div>`;
-};
+}
 
 /* ==================== Analytics Charts ==================== */
 
-const drawRadarChart = (canvasId, data) => {
-  const canvas = document.getElementById(canvasId);
+function drawRadar(filter, btn) {
+  if (btn) {
+    btn.closest('.tabs').querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  if (typeof topicStatsData === 'undefined') return;
+  const canvas = document.getElementById('radar-chart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  const W = 380, H = 380;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  ctx.scale(dpr, dpr);
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
 
-  const cx = W / 2, cy = H / 2, R = 140;
+  let data = topicStatsData;
+  if (filter && filter !== 'all') {
+    data = data.filter(d => d.subject_code === filter);
+  }
+  if (!data.length) {
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '14px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('暂无数据', W / 2, H / 2);
+    return;
+  }
+
+  const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 40;
   const n = data.length;
-  if (n === 0) return;
-
   const angleStep = (2 * Math.PI) / n;
-  const startAngle = -Math.PI / 2;
 
-  const getPoint = (i, r) => ({
-    x: cx + r * Math.cos(startAngle + i * angleStep),
-    y: cy + r * Math.sin(startAngle + i * angleStep),
-  });
-
-  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
-  for (let level = 1; level <= 5; level++) {
-    const r = R * (level / 5);
+  // Draw grid
+  for (let ring = 1; ring <= 5; ring++) {
+    const r = R * ring / 5;
     ctx.beginPath();
     for (let i = 0; i <= n; i++) {
-      const p = getPoint(i % n, r);
-      i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y);
+      const a = i * angleStep - Math.PI / 2;
+      const x = cx + r * Math.cos(a);
+      const y = cy + r * Math.sin(a);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
+    ctx.strokeStyle = '#E2E8F0';
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#E2E8F0';
-  for (let i = 0; i < n; i++) {
-    const p = getPoint(i, R);
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p.x, p.y); ctx.stroke();
-  }
+  // Draw axes and labels
+  data.forEach((d, i) => {
+    const a = i * angleStep - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + R * Math.cos(a), cy + R * Math.sin(a));
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.stroke();
 
+    const lx = cx + (R + 20) * Math.cos(a);
+    const ly = cy + (R + 20) * Math.sin(a);
+    ctx.fillStyle = '#64748B';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = Math.cos(a) < -0.1 ? 'right' : Math.cos(a) > 0.1 ? 'left' : 'center';
+    ctx.textBaseline = Math.sin(a) < -0.1 ? 'bottom' : Math.sin(a) > 0.1 ? 'top' : 'middle';
+    const label = d.name.length > 6 ? d.name.slice(0, 6) + '..' : d.name;
+    ctx.fillText(label, lx, ly);
+  });
+
+  // Draw data
   ctx.beginPath();
   data.forEach((d, i) => {
-    const p = getPoint(i, R * (d.value / 100));
-    i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y);
+    const a = i * angleStep - Math.PI / 2;
+    const val = d.rate || 0;
+    const r = R * val;
+    const x = cx + r * Math.cos(a);
+    const y = cy + r * Math.sin(a);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
   });
   ctx.closePath();
-  ctx.fillStyle = 'rgba(79, 70, 229, 0.15)';
+  ctx.fillStyle = 'rgba(79,70,229,0.15)';
   ctx.fill();
-  ctx.strokeStyle = '#4F46E5'; ctx.lineWidth = 2;
+  ctx.strokeStyle = '#4F46E5';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
+  // Draw dots
   data.forEach((d, i) => {
-    const p = getPoint(i, R * (d.value / 100));
-    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#4F46E5'; ctx.fill();
+    const a = i * angleStep - Math.PI / 2;
+    const val = d.rate || 0;
+    const r = R * val;
+    ctx.beginPath();
+    ctx.arc(cx + r * Math.cos(a), cy + r * Math.sin(a), 3, 0, 2 * Math.PI);
+    ctx.fillStyle = '#4F46E5';
+    ctx.fill();
   });
+}
 
-  ctx.fillStyle = '#1E293B'; ctx.font = '12px system-ui,"PingFang SC"';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  data.forEach((d, i) => {
-    const p = getPoint(i, R + 22);
-    let label = d.label.length > 6 ? d.label.slice(0, 6) + '…' : d.label;
-    ctx.fillText(label, p.x, p.y);
-    const vp = getPoint(i, R + 36);
-    ctx.fillStyle = '#64748B'; ctx.font = '11px system-ui';
-    ctx.fillText(d.value + '%', vp.x, vp.y);
-    ctx.fillStyle = '#1E293B'; ctx.font = '12px system-ui,"PingFang SC"';
-  });
-};
-
-const drawBarChart = (canvasId, data) => {
-  const canvas = document.getElementById(canvasId);
+function drawBarChart() {
+  if (typeof dailyCountsData === 'undefined') return;
+  const canvas = document.getElementById('bar-chart');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  const W = 560, H = 280;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  ctx.scale(dpr, dpr);
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
 
-  const pad = { top: 20, right: 20, bottom: 40, left: 40 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top - pad.bottom;
+  const data = dailyCountsData;
+  const maxCount = Math.max(...data.map(d => d.count), 1);
+  const barWidth = (W - 60) / data.length;
+  const chartH = H - 50;
 
-  const maxVal = Math.max(...data.map(d => d.value), 1);
-  const barW = Math.min(40, (cw / data.length) * 0.6);
-  const gap = (cw - barW * data.length) / (data.length + 1);
-
-  ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+  // Y axis
+  ctx.strokeStyle = '#E2E8F0';
   for (let i = 0; i <= 4; i++) {
-    const y = pad.top + ch - (ch * i / 4);
-    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
-    ctx.fillStyle = '#94A3B8'; ctx.font = '11px system-ui';
-    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText(Math.round(maxVal * i / 4), pad.left - 6, y);
+    const y = 20 + chartH * (1 - i / 4);
+    ctx.beginPath(); ctx.moveTo(50, y); ctx.lineTo(W - 10, y); ctx.stroke();
+    ctx.fillStyle = '#94A3B8'; ctx.font = '11px system-ui'; ctx.textAlign = 'right';
+    ctx.fillText(Math.round(maxCount * i / 4), 45, y + 4);
   }
 
+  // Bars
   data.forEach((d, i) => {
-    const x = pad.left + gap + i * (barW + gap);
-    const h = (d.value / maxVal) * ch;
-    const y = pad.top + ch - h;
+    const barH = d.count > 0 ? (d.count / maxCount) * chartH : 0;
+    const x = 55 + i * barWidth;
+    const y = 20 + chartH - barH;
+    const w = barWidth * 0.7;
 
-    const grad = ctx.createLinearGradient(x, y, x, pad.top + ch);
-    grad.addColorStop(0, '#4F46E5'); grad.addColorStop(1, '#818CF8');
-    ctx.fillStyle = grad;
-
+    ctx.fillStyle = '#4F46E5';
     ctx.beginPath();
-    ctx.roundRect(x, y, barW, h, [4, 4, 0, 0]);
+    ctx.roundRect(x, y, w, barH, [4, 4, 0, 0]);
     ctx.fill();
 
-    ctx.fillStyle = '#64748B'; ctx.font = '11px system-ui';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText(d.label, x + barW / 2, pad.top + ch + 8);
+    // Date label
+    ctx.fillStyle = '#94A3B8'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+    const dateLabel = d.date.slice(5);
+    ctx.fillText(dateLabel, x + w / 2, 20 + chartH + 16);
+
+    // Count on top
+    if (d.count > 0) {
+      ctx.fillStyle = '#4F46E5'; ctx.font = '12px system-ui';
+      ctx.fillText(d.count, x + w / 2, y - 6);
+    }
   });
-};
-
-/* ==================== Page Init ==================== */
-
-document.addEventListener('DOMContentLoaded', () => {
-  renderMath();
-
-  const subjectFilter = document.getElementById('filter-subject');
-  if (subjectFilter) {
-    subjectFilter.addEventListener('change', updateTopicFilter);
-  }
-
-  if (document.getElementById('radar-chart')) {
-    fetchJSON('/api/stats').then(data => {
-      if (data.topic_mastery) drawRadarChart('radar-chart', data.topic_mastery);
-      if (data.daily_attempts) drawBarChart('bar-chart', data.daily_attempts);
-    }).catch(() => {});
-  }
-});
+}

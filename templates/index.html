@@ -6,16 +6,16 @@
 </section>
 
 <section class="subject-cards">
-    {% for s in subjects_stats %}
+    {% for s in stats %}
     <div class="subject-card">
-        <h2>{{ s.name }}</h2>
+        <h2>{{ s.subject.name }}</h2>
         <div class="progress-ring-wrap">
             <svg class="progress-ring" viewBox="0 0 120 120">
                 <circle class="progress-ring-bg" cx="60" cy="60" r="52" />
                 <circle class="progress-ring-fg" cx="60" cy="60" r="52"
-                    style="stroke-dasharray: {{ (s.correct_rate * 326.7)|round|int }} 326.7" />
+                    style="stroke-dasharray: {{ (s.rate * 3.267)|round|int }} 326.7" />
             </svg>
-            <div class="progress-ring-text">{{ (s.correct_rate * 100)|round|int }}%</div>
+            <div class="progress-ring-text">{{ s.rate }}%</div>
         </div>
         <div class="subject-meta">
             <span>已做 {{ s.attempted }} / {{ s.total }} 题</span>
@@ -33,24 +33,23 @@
             <span class="weak-name">{{ t.name }}</span>
             <span class="weak-subject">{{ t.subject_name }}</span>
             <div class="weak-bar-wrap">
-                <div class="weak-bar" style="width: {{ (t.correct_rate * 100)|round|int }}%"></div>
+                <div class="weak-bar" style="width: {{ ((t.correct_count or 0) / t.attempt_count * 100)|round|int }}%"></div>
             </div>
-            <span class="weak-rate">{{ (t.correct_rate * 100)|round|int }}%</span>
+            <span class="weak-rate">{{ ((t.correct_count or 0) / t.attempt_count * 100)|round|int }}%</span>
         </div>
         {% endfor %}
     </div>
 </section>
 {% endif %}
 
-{% if recent_wrongs %}
+{% if recent_wrong %}
 <section class="section">
     <h2 class="section-title">最近错题</h2>
     <div class="recent-wrongs">
-        {% for w in recent_wrongs %}
+        {% for w in recent_wrong %}
         <div class="wrong-preview-card">
             <div class="wrong-preview-topic">{{ w.topic_name }}</div>
             <div class="wrong-preview-content">{{ w.content[:80] }}{% if w.content|length > 80 %}...{% endif %}</div>
-            <div class="wrong-preview-time">{{ w.created_at }}</div>
         </div>
         {% endfor %}
     </div>

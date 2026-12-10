@@ -2,19 +2,12 @@
 {% block content %}
 <h1 class="page-title">错题本</h1>
 
-<div class="tabs">
-    <button class="tab-btn active" onclick="filterWrong('all', this)">全部</button>
-    {% for s in subjects %}
-    <button class="tab-btn" onclick="filterWrong('{{ s.code }}', this)">{{ s.name }}</button>
-    {% endfor %}
-</div>
-
-{% if wrong_items %}
+{% if grouped %}
 <div id="wrong-list">
-    {% for group in wrong_items %}
-    <div class="wrong-group" data-subject="{{ group.subject_code }}">
-        <h3 class="wrong-group-title">{{ group.topic_name }}</h3>
-        {% for item in group.items %}
+    {% for group_name, items in grouped.items() %}
+    <div class="wrong-group">
+        <h3 class="wrong-group-title">{{ group_name }}</h3>
+        {% for item in items %}
         <div class="wrong-item-card" id="wrong-{{ item.id }}">
             <div class="wrong-question-content">{{ item.content }}</div>
             <div class="wrong-answers">
