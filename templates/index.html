@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="welcome-banner">
+    <h1>期末冲刺加油！</h1>
+    <p>坚持就是胜利，每天进步一点点</p>
+</section>
+
+<section class="subject-cards">
+    {% for s in subjects_stats %}
+    <div class="subject-card">
+        <h2>{{ s.name }}</h2>
+        <div class="progress-ring-wrap">
+            <svg class="progress-ring" viewBox="0 0 120 120">
+                <circle class="progress-ring-bg" cx="60" cy="60" r="52" />
+                <circle class="progress-ring-fg" cx="60" cy="60" r="52"
+                    style="stroke-dasharray: {{ (s.correct_rate * 326.7)|round|int }} 326.7" />
+            </svg>
+            <div class="progress-ring-text">{{ (s.correct_rate * 100)|round|int }}%</div>
+        </div>
+        <div class="subject-meta">
+            <span>已做 {{ s.attempted }} / {{ s.total }} 题</span>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+{% if weak_topics %}
+<section class="section">
+    <h2 class="section-title">薄弱知识点</h2>
+    <div class="weak-topics">
+        {% for t in weak_topics %}
+        <div class="weak-card">
+            <span class="weak-name">{{ t.name }}</span>
+            <span class="weak-subject">{{ t.subject_name }}</span>
+            <div class="weak-bar-wrap">
+                <div class="weak-bar" style="width: {{ (t.correct_rate * 100)|round|int }}%"></div>
+            </div>
+            <span class="weak-rate">{{ (t.correct_rate * 100)|round|int }}%</span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if recent_wrongs %}
+<section class="section">
+    <h2 class="section-title">最近错题</h2>
+    <div class="recent-wrongs">
+        {% for w in recent_wrongs %}
+        <div class="wrong-preview-card">
+            <div class="wrong-preview-topic">{{ w.topic_name }}</div>
+            <div class="wrong-preview-content">{{ w.content[:80] }}{% if w.content|length > 80 %}...{% endif %}</div>
+            <div class="wrong-preview-time">{{ w.created_at }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<section class="quick-actions">
+    <a href="/practice" class="btn btn-primary btn-lg">开始刷题</a>
+    <a href="/exam" class="btn btn-secondary btn-lg">模拟考试</a>
+</section>
+{% endblock %}

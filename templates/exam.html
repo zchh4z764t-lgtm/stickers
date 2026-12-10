@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div id="exam-select">
+    <h1 class="page-title">模拟考试</h1>
+    <p class="page-subtitle">选择科目开始模拟考试，题型和分值比例参照真题</p>
+    <div class="exam-subject-cards">
+        {% for s in subjects %}
+        <div class="exam-subject-card" onclick="selectExamSubject({{ s.id }}, '{{ s.name }}')">
+            <h2>{{ s.name }}</h2>
+            <p>120分钟 · 100分</p>
+            <p class="exam-format">{{ s.format_desc }}</p>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div id="exam-confirm" hidden>
+    <div class="exam-confirm-card">
+        <h2 id="exam-confirm-title"></h2>
+        <div class="exam-info">
+            <p>考试时长：120 分钟</p>
+            <p>满分：100 分</p>
+            <p>选择题和填空题自动批改，计算题需对照答案自评</p>
+        </div>
+        <div class="exam-confirm-actions">
+            <button class="btn btn-primary btn-lg" onclick="startExam()">开始考试</button>
+            <button class="btn btn-secondary" onclick="backToSelect()">返回选择</button>
+        </div>
+    </div>
+</div>
+
+<div id="exam-area" hidden>
+    <div class="exam-header">
+        <div class="exam-timer" id="exam-timer">120:00</div>
+        <button class="btn btn-danger" onclick="confirmSubmitExam()">交卷</button>
+    </div>
+
+    <div class="exam-layout">
+        <div class="exam-nav" id="exam-nav"></div>
+        <div class="exam-content">
+            <div class="question-card">
+                <div class="question-num" id="exam-question-num"></div>
+                <div class="question-points" id="exam-question-points"></div>
+                <div class="question-content" id="exam-question-content"></div>
+
+                <div id="exam-choice-options" class="choice-options" hidden></div>
+                <div id="exam-fill-wrap" hidden>
+                    <input type="text" id="exam-fill-input" class="fill-input" placeholder="请输入答案">
+                </div>
+                <div id="exam-calc-wrap" hidden>
+                    <textarea id="exam-calc-input" class="calc-input" placeholder="写出解题过程" rows="6"></textarea>
+                </div>
+
+                <div class="exam-question-actions">
+                    <button class="btn btn-secondary" onclick="prevExamQuestion()" id="btn-prev-q">上一题</button>
+                    <button class="btn btn-primary" onclick="nextExamQuestion()" id="btn-next-q">下一题</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="exam-result" hidden>
+    <div class="result-card">
+        <h2>考试结束</h2>
+        <div class="result-score">
+            <span id="exam-earned" class="result-correct-num">0</span>
+            <span class="result-divider">/</span>
+            <span id="exam-total" class="result-total-num">100</span>
+        </div>
+        <p id="exam-result-msg" class="result-rate"></p>
+
+        <div id="exam-topic-breakdown" class="result-breakdown"></div>
+
+        <h3 class="section-title" style="margin-top:2rem">答题详情</h3>
+        <div id="exam-detail-list" class="exam-detail-list"></div>
+
+        <div class="result-actions">
+            <button class="btn btn-primary" onclick="backToSelect()">再考一次</button>
+            <a href="/analytics" class="btn btn-secondary">查看学情分析</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

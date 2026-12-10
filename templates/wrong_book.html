@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">错题本</h1>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="filterWrong('all', this)">全部</button>
+    {% for s in subjects %}
+    <button class="tab-btn" onclick="filterWrong('{{ s.code }}', this)">{{ s.name }}</button>
+    {% endfor %}
+</div>
+
+{% if wrong_items %}
+<div id="wrong-list">
+    {% for group in wrong_items %}
+    <div class="wrong-group" data-subject="{{ group.subject_code }}">
+        <h3 class="wrong-group-title">{{ group.topic_name }}</h3>
+        {% for item in group.items %}
+        <div class="wrong-item-card" id="wrong-{{ item.id }}">
+            <div class="wrong-question-content">{{ item.content }}</div>
+            <div class="wrong-answers">
+                <div class="wrong-my-answer">
+                    <span class="answer-label">我的答案：</span>
+                    <span class="answer-wrong">{{ item.user_answer }}</span>
+                </div>
+                <div class="wrong-correct-answer">
+                    <span class="answer-label">正确答案：</span>
+                    <span class="answer-correct">{{ item.answer }}</span>
+                </div>
+            </div>
+            {% if item.solution %}
+            <details class="wrong-solution">
+                <summary>查看解析</summary>
+                <div class="solution-text">{{ item.solution }}</div>
+            </details>
+            {% endif %}
+            <div class="wrong-actions">
+                <a href="/practice?topic_id={{ item.topic_id }}" class="btn btn-sm btn-secondary">重做同类题</a>
+                <button class="btn btn-sm btn-success" onclick="markMastered({{ item.id }})">已掌握</button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">🎉</div>
+    <p>没有错题，继续保持！</p>
+</div>
+{% endif %}
+{% endblock %}

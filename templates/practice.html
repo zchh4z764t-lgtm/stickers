@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">刷题练习</h1>
+
+<div id="practice-setup" class="filter-bar">
+    <div class="filter-group">
+        <label>科目</label>
+        <select id="filter-subject" onchange="updateTopicFilter()">
+            <option value="">全部</option>
+            {% for s in subjects %}
+            <option value="{{ s.id }}">{{ s.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>知识点</label>
+        <select id="filter-topic">
+            <option value="">全部</option>
+            {% for t in topics %}
+            <option value="{{ t.id }}" data-subject="{{ t.subject_id }}">{{ t.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>题型</label>
+        <select id="filter-type">
+            <option value="">全部</option>
+            <option value="choice">选择题</option>
+            <option value="fill">填空题</option>
+            <option value="calculation">计算题</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label>题数</label>
+        <input type="number" id="filter-count" value="10" min="1" max="50">
+    </div>
+    <button class="btn btn-primary" onclick="startPractice()">开始练习</button>
+</div>
+
+<div id="practice-area" hidden>
+    <div class="practice-progress">
+        <span id="practice-progress-text">第 1 / 10 题</span>
+        <div class="practice-progress-bar">
+            <div id="practice-progress-fill" class="practice-progress-fill"></div>
+        </div>
+    </div>
+
+    <div class="question-card">
+        <div class="question-type-badge" id="question-type-badge"></div>
+        <div class="question-content" id="question-content"></div>
+
+        <div id="choice-options" class="choice-options" hidden></div>
+
+        <div id="fill-input-wrap" hidden>
+            <input type="text" id="fill-input" class="fill-input" placeholder="请输入答案">
+        </div>
+
+        <div id="calc-input-wrap" hidden>
+            <textarea id="calc-input" class="calc-input" placeholder="写出你的解题过程（可选）" rows="4"></textarea>
+        </div>
+
+        <div id="answer-feedback" class="answer-feedback" hidden></div>
+
+        <div id="solution-section" class="solution-section" hidden>
+            <h4>正确答案</h4>
+            <div id="correct-answer" class="correct-answer"></div>
+            <h4>解题过程</h4>
+            <div id="solution-content" class="solution-content"></div>
+        </div>
+
+        <div class="question-actions">
+            <button id="btn-submit" class="btn btn-primary" onclick="submitAnswer()">提交</button>
+            <button id="btn-show-solution" class="btn btn-secondary" onclick="showSolution()" hidden>查看解析</button>
+            <button id="btn-next" class="btn btn-primary" onclick="nextQuestion()" hidden>下一题</button>
+        </div>
+    </div>
+</div>
+
+<div id="practice-result" hidden>
+    <div class="result-card">
+        <h2>练习完成！</h2>
+        <div class="result-score">
+            <span id="result-correct" class="result-correct-num">0</span>
+            <span class="result-divider">/</span>
+            <span id="result-total" class="result-total-num">0</span>
+        </div>
+        <p id="result-rate" class="result-rate"></p>
+        <div id="result-breakdown" class="result-breakdown"></div>
+        <div class="result-actions">
+            <button class="btn btn-primary" onclick="resetPractice()">再练一组</button>
+            <a href="/wrong-book" class="btn btn-secondary">查看错题</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    {% if preselect_topic %}
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('filter-topic').value = '{{ preselect_topic }}';
+    });
+    {% endif %}
+</script>
+{% endblock %}

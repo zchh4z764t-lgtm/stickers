@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">知识点地图</h1>
+
+<div class="tabs">
+    {% for subj in subjects %}
+    <button class="tab-btn {% if loop.first %}active{% endif %}" onclick="switchTab('subj-{{ subj.id }}', this)">
+        {{ subj.name }}
+    </button>
+    {% endfor %}
+</div>
+
+{% for subj in subjects %}
+<div id="subj-{{ subj.id }}" class="tab-panel {% if loop.first %}active{% endif %}">
+    {% for topic in subj.topics %}
+    <div class="topic-card">
+        <div class="topic-header">
+            <div class="topic-info">
+                <h3 class="topic-name">{{ topic.name }}</h3>
+                <span class="topic-chapter">{{ topic.chapter }}</span>
+                <span class="topic-difficulty">
+                    {% for i in range(topic.difficulty) %}★{% endfor %}{% for i in range(5 - topic.difficulty) %}☆{% endfor %}
+                </span>
+            </div>
+            <a href="/practice?topic_id={{ topic.id }}" class="btn btn-primary btn-sm">开始练习</a>
+        </div>
+
+        <div class="topic-progress-wrap">
+            <div class="topic-progress-bar">
+                <div class="topic-progress-fill" style="width: {{ (topic.correct_rate * 100)|round|int }}%"></div>
+            </div>
+            <span class="topic-progress-text">{{ (topic.correct_rate * 100)|round|int }}% 掌握</span>
+        </div>
+
+        <p class="topic-desc">{{ topic.description }}</p>
+
+        {% if topic.formulas %}
+        <details class="topic-formulas">
+            <summary>核心公式</summary>
+            <ul>
+                {% for f in topic.formulas %}
+                <li>{{ f }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
